@@ -1,0 +1,300 @@
+generator client {
+  provider = "prisma-client-js"
+  previewFeatures = ["driverAdapters"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model User {
+  id                String         @id @default(uuid())
+  email             String         @unique
+  password          String?
+  name              String?
+  googleId          String?        @unique
+  isVerified        Boolean        @default(false)
+  verificationToken String?
+  resetToken        String?
+  resetTokenExpiry  DateTime?
+  picture           String?
+  phone             String?
+  address           String?
+  dateOfBirth       String?
+  department        String?
+  position          String?
+  employeeId        String?
+  directManager     String?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+  leads             Lead[]
+  refreshTokens     RefreshToken[]
+  lenderMeetings    Meeting[]      @relation("LenderMeetings")
+
+  @@index([email])
+  @@index([googleId])
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid())
+  token     String   @unique
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  revoked   Boolean  @default(false)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([token])
+  @@index([userId])
+}
+
+model Lead {
+  id                String       @id @default(uuid())
+  firstName         String
+  middleName        String?
+  lastName          String?
+  contactPerson     String?
+  companyName       String?
+  email             String?
+  gmail             String?
+  phone             String?
+  source            LeadSource   @default(WEBSITE)
+  sourceDetails     String?
+  leadType          LeadType?
+  leadPriority      LeadPriority @default(MEDIUM)
+  status            LeadStatus   @default(NEW)
+  industry          String?
+  dealValue         Float?
+  notes             String?
+  assignedRM        String?
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+  createdById       String
+  createdBy         User         @relation(fields: [createdById], references: [id], onDelete: Cascade)
+
+  @@index([status])
+  @@index([source])
+  @@index([createdById])
+  @@index([assignedRM])
+  @@index([leadPriority])
+}
+
+enum LeadStatus {
+  NEW
+  KNOCKOUT_FAILED
+  MEETING_SCHEDULED
+  QUALIFIED
+  PROPOSAL_SENT
+  NEGOTIATION
+  WON
+  LOST
+}
+
+enum LeadSource {
+  WEBSITE
+  REFERRAL
+  LINKEDIN
+  COLD_CALL
+  EMAIL_CAMPAIGN
+  TRADE_SHOW
+  PARTNER
+  OTHER
+}
+
+enum LeadType {
+  INDIVIDUAL
+  BUSINESS
+  CORPORATE
+  GOVERNMENT
+}
+
+enum LeadPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+model Meeting {
+  id                  String        @id @default(uuid())
+  calendlyEventUri    String        @unique
+  calendlyEventId     String        @unique
+  title               String
+  startTime           DateTime
+  endTime             DateTime
+  duration            Int           // Duration in minutes
+  meetingLink         String?       // Zoom/Google Meet link (final link after confirmation)
+  platform            String?       // zoom, google_meet, etc.
+  status              MeetingStatus @default(SCHEDULED)
+  lenderId            String
+  lender              User          @relation("LenderMeetings", fields: [lenderId], references: [id], onDelete: Cascade)
+  borrowerId          String        // Borrower email (not a foreign key)
+  rmEmail             String?       // RM email (optional)
+  additionalEmails    String[]      // Additional emails to notify (array)
+  notes               String?
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+  canceledAt          DateTime?
+  cancelReason        String?
+  confirmedAt         DateTime?     // When borrower confirmed via Calendly
+
+  @@index([lenderId])
+  @@index([borrowerId])
+  @@index([startTime])
+  @@index([status])
+}
+
+enum MeetingStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELED
+  NO_SHOW
+}
+
+model CustomerBasicInfo {
+  id                    String                @id @default(uuid())
+  leadId                String                @unique
+  applicantType         ApplicantType
+  name                  String                // Full Name for Individual or Business Name for Business
+  entityType            String?               // Individual, Proprietorship, Partnership, etc.
+  industry              String?
+  country               String?
+
+  // Government Registrations - Individual
+  pan                   String?
+  aadhaar               String?
+
+  // Government Registrations - Business
+  businessPan           String?
+  gstin                 String?
+  cin                   String?               // CIN / LLPIN
+  udyam                 String?
+
+  // Contact Details
+  contactPerson         String?
+  phoneNumber           String?
+  email                 String?
+
+  // Key Person Details (for Business)
+  keyPersonPan          String?
+  keyPersonDob          DateTime?
+
+  // Addresses
+  address               String?               // For Individual
+  registeredAddress     String?               // For Business
+  city                  String?
+  state                 String?
+  pincode               String?
+
+  // Ownership/Directors
+  ownershipDirectors    OwnershipDirector[]
+
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  @@index([leadId])
+}
+
+model OwnershipDirector {
+  id                    String              @id @default(uuid())
+  customerBasicInfoId   String
+  customerBasicInfo     CustomerBasicInfo   @relation(fields: [customerBasicInfoId], references: [id], onDelete: Cascade)
+  name                  String
+  pan                   String
+  dob                   DateTime?
+  designation           String
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+
+  @@index([customerBasicInfoId])
+}
+
+enum ApplicantType {
+  INDIVIDUAL
+  BUSINESS
+}
+
+model Document {
+  id                String         @id @default(uuid())
+  leadId            String
+  documentName      String
+  documentType      String
+  fileUrl           String
+  filePublicId      String         // Cloudinary public ID for deletion
+  fileSize          Int?
+  mimeType          String?
+  status            DocumentStatus @default(PENDING)
+  uploadedBy        String
+  uploadedAt        DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  @@index([leadId])
+  @@index([status])
+  @@index([uploadedBy])
+}
+
+enum DocumentStatus {
+  PENDING
+  ACTIVE
+  INACTIVE
+  REJECTED
+}
+
+
+// 1. VARIABLES & COEFFICIENTS
+model ScorecardConfig {
+  id          Int            @id @default(autoincrement())
+  module      String
+  var_name    String         @unique
+  coefficient Float
+  type        String         // NUMERIC or CATEGORICAL
+  bins        ScorecardBin[]
+}
+
+// 2. BINS (Ranges or Categories for each variable)
+model ScorecardBin {
+  id             Int             @id @default(autoincrement())
+  config         ScorecardConfig @relation(fields: [config_id], references: [id])
+  config_id      Int
+  min_val        Float?
+  max_val        Float?
+  category_label String?
+  woe            Float           @default(0.0)
+}
+
+// 3. SCENARIOS (e.g. "Scenario 0", "Scenario 1")
+model ScorecardScenario {
+  id          Int                     @id @default(autoincrement())
+  name        String                  @unique
+  calibration Float                   @default(0.0) // The Final Calibration Constant
+  configs     ScorecardModuleConfig[]
+}
+
+// 4. MODULE WEIGHTS & INTERCEPTS (Per Scenario)
+model ScorecardModuleConfig {
+  id         Int               @id @default(autoincrement())
+  scenarioId Int
+  scenario   ScorecardScenario @relation(fields: [scenarioId], references: [id])
+  module     String            // Matches ScorecardConfig.module
+  weight     Float             @default(0.0)
+  intercept  Float             @default(0.0)
+
+  @@unique([scenarioId, module])
+}
+
+// 5. INPUT FLAT FILE (User-provided variable values)
+model InputFlatFile {
+  id        Int      @id @default(autoincrement())
+  appId     String
+  var_name  String
+  value     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([appId, var_name])
+  @@index([appId])
+}
+
+
